@@ -307,6 +307,37 @@ describe('connectionRejection', () => {
     expect(connectionRejection(withConnection(200), { headers: {} })).toEqual({ kind: 'failed' })
   })
 
+  // DSH 0.2.2 replaced `requestRejection` with `admit`, which answers with the
+  // admitted peer or the status refusing it. Both answers are read so one build
+  // runs on either host line: the shape decides, not a version string.
+  const withAdmit = (admission: unknown) => ({
+    get: (n: string) => (n === 'connection' ? { admit: () => admission } : undefined),
+  })
+
+  it('admits through the newer admit() answer', () => {
+    expect(connectionRejection(withAdmit({ peer: { id: 'page' } }), { headers: {} })).toEqual({ kind: 'admitted' })
+  })
+
+  it('forwards admit() refusals and fails closed on 503', () => {
+    expect(connectionRejection(withAdmit({ rejection: 403 }), { headers: {} })).toEqual({ kind: 'refused', status: 403 })
+    expect(connectionRejection(withAdmit({ rejection: 401 }), { headers: {} })).toEqual({ kind: 'refused', status: 401 })
+    // 503 means authentication exists but could not decide; the closed direction is
+    // to refuse, never to fall back to origin rules that never authenticated anyone.
+    expect(connectionRejection(withAdmit({ rejection: 503 }), { headers: {} })).toEqual({ kind: 'failed' })
+  })
+
+  it('does not read a malformed admit() answer as admission', () => {
+    expect(connectionRejection(withAdmit(undefined), { headers: {} })).toEqual({ kind: 'failed' })
+    expect(connectionRejection(withAdmit({}), { headers: {} })).toEqual({ kind: 'failed' })
+    const throwing = { get: () => ({ admit: () => { throw new Error('boom') } }) }
+    expect(connectionRejection(throwing, { headers: {} })).toEqual({ kind: 'failed' })
+  })
+
+  it('prefers admit() when a host publishes both', () => {
+    const both = { get: () => ({ admit: () => ({ rejection: 401 }), requestRejection: () => undefined }) }
+    expect(connectionRejection(both, { headers: {} })).toEqual({ kind: 'refused', status: 401 })
+  })
+
   it('reads through ctx.get, not the property', () => {
     // `connection` is not an injected service here, so a property read would
     // resolve to undefined and silently skip the host's fence.

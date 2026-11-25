@@ -541,8 +541,12 @@ type HostFenceVerdict =
  * here at all. A copy drifts, and it refused deployments the host itself serves:
  * the host derives LAN literals from an all-interface bind and takes declared
  * authorities from its own configuration, neither of which a copy can see. The
- * host publishes `requestRejection` for exactly this case, so the decision is
- * taken from it wherever it exists.
+ * host publishes the decision for exactly this case, so it is taken from there
+ * wherever it exists.
+ *
+ * Two answers exist across host lines: `requestRejection` (401 | 403 | undefined)
+ * through 0.2.1, and `admit` (an admitted peer, or the status refusing it) from
+ * 0.2.2. Both are read, newest first; the shape decides, never a version string.
  * @param ctx - host context.
  * @param req - the incoming request.
  * @returns which authority decided: the deployment refused, admitted, was absent,
